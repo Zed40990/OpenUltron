@@ -1,0 +1,7 @@
+{
+  "code": "fr",
+  "name": "French",
+  "yes": "(?:oui|ouais|vas[- ]y|allez[- ]y|d['’]accord|je confirme|confirme|envoie(?:[- ]le| le (?:mail|message)| l['’]e-?mail)?)(?:[\\s.!,]+(?:oui|ouais|vas[- ]y|allez[- ]y|d['’]accord|je confirme|confirme|envoie(?:[- ]le| le (?:mail|message)| l['’]e-?mail)?)){0,2}(?:[\\s.!,]+(?:s['’]il (?:te|vous) pla[îi]t|merci))?",
+  "no": "non|annule[rz]?|arr[êe]te[rz]?|laisse tomber|surtout pas|attends",
+  "checked_by": "automated tests only; not yet checked by voice by a French speaker"
+}

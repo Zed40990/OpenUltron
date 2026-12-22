@@ -23,6 +23,8 @@ from typing import Any, NamedTuple
 
 import psutil
 
+from ultron.server import french_words as fr
+
 TOOLS = [
     {
         "type": "function",
@@ -117,8 +119,12 @@ NAMES = {t["function"]["name"] for t in TOOLS}
 
 _RISKY = re.compile(
     r"\b(delete|remove|erase|format|uninstall|install|send|post|publish|submit|buy|pay|purchase|order|"
-    r"transfer|empty recycle|reset|sign out|log ?out|shut ?down|restart|turn off|allow|grant|accept|agree)\b"
-    r"|^close( tab| window)?$",  # the browser's own Close shuts every tab
+    r"transfer|empty recycle|reset|sign out|log ?out|shut ?down|restart|turn off|allow|grant|accept|agree|"
+    + fr.RISKY
+    + r")\b"
+    r"|^close( tab| window)?$|^"
+    + fr.CLOSE
+    + r"$",  # the browser's own Close shuts every tab
     re.I,
 )
 _TEXT_BOXES = {"Edit", "Document", "ComboBox"}
@@ -138,10 +144,10 @@ _RISKY_KEYS = {
 _SUBMIT_KEYS = {"enter", "return", "ctrl+enter", "ctrl+return"}
 _OUTBOUND = re.compile(
     r"\b(send|post|publish|submit|reply|tweet|comment|share|buy|pay|purchase|"
-    r"place order|checkout|check out|transfer)\b",
+    r"place order|checkout|check out|transfer|" + fr.OUTBOUND + r")\b",
     re.I,
 )
-_SEARCH_BOX = re.compile(r"search|address|find|filter|url|go to", re.I)
+_SEARCH_BOX = re.compile(r"search|address|find|filter|url|go to|" + fr.SEARCH_BOX, re.I)
 
 
 # Spellings press() treats as the same key, so the approval check sees them too.
@@ -975,7 +981,11 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 str(args.get("text", ""))[:2000],
                 str(args.get("field", "") or "").strip(),
             )
-            if re.search(r"pass(word|code)|\bpin\b|otp|cvv|card number", field, re.I):
+            if re.search(
+                r"pass(word|code)|\bpin\b|otp|cvv|card number|" + fr.SECRET_FIELD,
+                field,
+                re.I,
+            ):
                 return "I don't type passwords, PINs, codes or card numbers. Please type that yourself."
             if args.get("id") is not None:
                 ctrl, why = _numbered(win, args["id"])

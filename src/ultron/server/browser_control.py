@@ -23,6 +23,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from ultron.core.paths import get_config_dir
+from ultron.server import french_words as fr
 
 PROFILE_DIR = get_config_dir() / "ultron-edge-profile"
 
@@ -121,7 +122,9 @@ NAMES = {t["function"]["name"] for t in TOOLS}
 
 _RISKY_CLICK = re.compile(
     r"\b(buy|pay|purchase|order|checkout|place order|book|donate|subscribe|send|post|publish|submit|"
-    r"delete|remove|transfer|confirm|accept|agree|sign out|log ?out|unsubscribe|withdraw|deposit)\b",
+    r"delete|remove|transfer|confirm|accept|agree|sign out|log ?out|unsubscribe|withdraw|deposit|"
+    + fr.RISKY
+    + r")\b",
     re.I,
 )
 _KEYS = {
@@ -383,7 +386,11 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             str(args.get("field", "")).strip()[:100],
             str(args.get("text", ""))[:2000],
         )
-        if re.search(r"pass(word|code)|\bpin\b|otp|cvv|card number", field, re.I):
+        if re.search(
+            r"pass(word|code)|\bpin\b|otp|cvv|card number|" + fr.SECRET_FIELD,
+            field,
+            re.I,
+        ):
             return "I don't type passwords, PINs, codes or card numbers. Please type that yourself in the Ultron browser."
 
         def type_(w: _Worker) -> str:
@@ -403,7 +410,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             if loc is None:
                 return f"I couldn't find a field called {field} on this page."
             if (loc.get_attribute("type") or "").lower() == "password" or re.search(
-                r"pass(word|code)|\bpin\b|otp|cvv", field, re.I
+                r"pass(word|code)|\bpin\b|otp|cvv|" + fr.SECRET_FIELD, field, re.I
             ):
                 return "I don't type passwords, PINs or codes. Please type that one yourself in the Ultron browser."
             loc.fill(text)
