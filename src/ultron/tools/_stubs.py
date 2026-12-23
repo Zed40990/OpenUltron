@@ -398,7 +398,9 @@ class ToolExecutor:
             params.pop("_taint", None)
 
         # Confirmation check for sensitive tools
-        if tool.spec.requires_confirmation:
+        # A callback may ask for more tools than the specs do (the server's does).
+        needs = getattr(self._confirm_callback, "needs", None)
+        if tool.spec.requires_confirmation or (needs is not None and needs(tool)):
             if not self._interactive or self._confirm_callback is None:
                 return ToolResult(
                     tool_name=tool_call.name,

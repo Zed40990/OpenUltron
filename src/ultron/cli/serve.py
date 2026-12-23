@@ -490,6 +490,11 @@ def serve(
                     rate_limiter=sec.rate_limiter,
                     agent_id=agent_key,
                 )
+                if getattr(agent, "_executor", None) is not None:
+                    from ultron.server.agent_confirm import ask_user
+
+                    agent._executor._interactive = True
+                    agent._executor._confirm_callback = ask_user
                 # Pin MCP transports to the agent's lifetime so HTTP
                 # connections don't close mid-request (#461).
                 if mcp_clients:
@@ -637,6 +642,9 @@ def serve(
                 event_bus=bus,
                 trace_store=_trace_store,
             )
+            from ultron.server.agent_confirm import ask_user
+
+            executor._confirm_callback = ask_user
             # Reuse the components already built inline above instead of a
             # second full SystemBuilder.build() — the original double-build
             # re-discovered the engine, re-instrumented it, re-resolved tools,
@@ -671,6 +679,8 @@ def serve(
                     capability_policy=sec.capability_policy,
                     agent_id=agent_key or "scheduler",
                     rate_limiter=sec.rate_limiter,
+                    interactive=True,
+                    confirm_callback=ask_user,
                 )
                 if resolved_tools
                 else None

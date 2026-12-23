@@ -625,6 +625,13 @@ class AgentExecutor:
             rate_limiter=getattr(self._system, "rate_limiter", None),
             agent_id=agent["id"],
         )
+        # The constructor fallbacks above can drop the confirm callback; without it a
+        # tool that has to ask would run unasked.
+        confirm = getattr(self, "_confirm_callback", None)
+        tool_executor = getattr(agent_instance, "_executor", None)
+        if confirm is not None and tool_executor is not None:
+            tool_executor._interactive = True
+            tool_executor._confirm_callback = confirm
 
         logger.info(
             "Agent %s: tool wiring — %d tools resolved (%s), agent class %s",

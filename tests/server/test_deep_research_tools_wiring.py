@@ -25,6 +25,14 @@ from ultron.security.capabilities import CapabilityPolicy
 from ultron.tools._stubs import BaseTool, ToolSpec
 
 
+@pytest.fixture(autouse=True)
+def _user_says_yes(monkeypatch):
+    """The tools here are unknown to the server, so it asks before running them."""
+    from ultron.server.agent_confirm import _AskUser
+
+    monkeypatch.setattr(_AskUser, "__call__", lambda self, prompt: True)
+
+
 class _ConfiguredResearchProbe(BaseTool):
     """Configured native tool used to exercise the Deep Research SSE path."""
 

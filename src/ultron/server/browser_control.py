@@ -326,6 +326,65 @@ def _locate(page: Any, text: str) -> Any:
     return None
 
 
+# Boxes where Enter only searches. "Address" is not here: "Email address" is a form.
+_SEARCH_ONLY = re.compile(r"\b(search|find|filter|recherch\w*|filtr\w*)\b", re.I)
+
+# What has the keyboard focus, through shadow roots; a frame's inside can't be seen.
+_FOCUS_JS = """() => {
+  let e = document.activeElement;
+  while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const labels = e.labels ? [...e.labels].map(l => l.innerText).join(' ') : '';
+  return {
+    tag: e.tagName.toLowerCase(), type: (e.getAttribute('type') || '').toLowerCase(),
+    role: (e.getAttribute('role') || '').toLowerCase(), editable: e.isContentEditable,
+    name: (e.getAttribute('aria-label') || labels || e.getAttribute('placeholder')
+      || e.innerText || e.getAttribute('title') || e.value || e.getAttribute('name') || '')
+      .replace(/\\s+/g, ' ').trim().slice(0, 80),
+  };
+}"""
+
+
+def _key_acts(page: Any, key: str) -> str:
+    """What pressing Enter or Space here could send, submit or click; "" if nothing.
+
+    Enter in any text box but a search box asks; so does Enter or Space on a button
+    whose name is risky, just like clicking it."""
+    try:
+        f = page.evaluate(_FOCUS_JS)
+    except Exception:  # noqa: BLE001 - can't tell, so ask
+        return "something I can't read"
+    if not f:
+        return ""
+    tag, kind, name = f["tag"], f["type"], f["name"]
+    if tag in ("iframe", "frame", "object", "embed"):
+        return "something inside an embedded page"
+    button = (
+        tag in ("button", "a", "summary")
+        or (tag == "input" and kind in ("submit", "button", "image", "reset"))
+        or f["role"] in ("button", "link", "menuitem", "tab", "option")
+    )
+    if button:
+        # A button without a name (an icon) could be anything.
+        return f"the “{name}” button" if not name or _RISKY_CLICK.search(name) else ""
+    if key != "Enter":
+        return ""  # Space in a box is a space
+    if tag in ("input", "textarea") or f["editable"] or f["role"] == "textbox":
+        if kind == "search" or f["role"] == "searchbox" or _SEARCH_ONLY.search(name):
+            return ""
+        return f"the text box “{name}”" if name else "this text box"
+    return ""
+
+
+def _ask_key(key: str, what: str, typed: str = "") -> dict[str, Any]:
+    return {
+        "confirm": f"{typed}I'm about to press {key} on {what} in the Ultron browser. That "
+        "may send, submit or buy something. Say yes to press it, or cancel.",
+        "action": "browser_key",
+        "args": {"key": key, "what": what},
+    }
+
+
 # -- tools ------------------------------------------------------------------------
 
 
@@ -379,6 +438,31 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 "action": "browser_click",
                 "args": {"text": target},
             }
+
+        def label(w: _Worker) -> str:
+            loc = _locate(w._page(), target)
+            return (
+                " ".join(
+                    (
+                        loc.inner_text(timeout=5000)
+                        or loc.get_attribute("aria-label")
+                        or loc.get_attribute("value")
+                        or ""
+                    ).split()
+                )[:80]
+                if loc is not None
+                else ""
+            )
+
+        # Part of a name is enough to find a button, so "Env" would click "Envoyer".
+        full = _w().call(label)
+        if _RISKY_CLICK.search(full):
+            return {
+                "confirm": f"I'm about to click “{full}” in the Ultron browser. That may buy, send, submit or "
+                "change something. Say yes to click it, or cancel.",
+                "action": "browser_click",
+                "args": {"text": target},
+            }
         return execute("browser_click", {"text": target})
 
     if name == "browser_type":
@@ -393,7 +477,7 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
         ):
             return "I don't type passwords, PINs, codes or card numbers. Please type that yourself in the Ultron browser."
 
-        def type_(w: _Worker) -> str:
+        def type_(w: _Worker) -> Any:
             page = w._page()
             pat = re.compile(re.escape(field), re.I)
             loc = None
@@ -415,6 +499,9 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
                 return "I don't type passwords, PINs or codes. Please type that one yourself in the Ultron browser."
             loc.fill(text)
             if args.get("press_enter"):
+                loc.focus()
+                if what := _key_acts(page, "Enter"):
+                    return _ask_key("Enter", what, f"I typed into {field}. ")
                 loc.press("Enter")
             return f"Typed into {field}."
 
@@ -434,9 +521,15 @@ def run(name: str, args: dict[str, Any], said: str) -> Any:
             "arrowleft": "ArrowLeft",
             "arrowright": "ArrowRight",
         }.get(key, key.capitalize())
-        return _w().call(
-            lambda w: (w._page().keyboard.press(canon), f"Pressed {canon}.")[1]
-        )
+
+        def press(w: _Worker) -> Any:
+            page = w._page()
+            if canon in ("Enter", "Space") and (what := _key_acts(page, canon)):
+                return _ask_key(canon, what)
+            page.keyboard.press(canon)
+            return f"Pressed {canon}."
+
+        return _w().call(press)
 
     if name == "browser_devtools":
         return execute("browser_devtools", {})
@@ -467,6 +560,18 @@ def execute(action: str, args: dict[str, Any]) -> str:
             return f"Clicked “{args['text']}”. Now on: {page.title()}."
 
         return _w().call(click)
+
+    if action == "browser_key":  # after a yes
+
+        def press(w: _Worker) -> str:
+            page = w._page()
+            # The yes was for this box or button only, not for wherever focus went since.
+            if _key_acts(page, args["key"]) != args["what"]:
+                return "The page changed since I asked, so I didn't press it."
+            page.keyboard.press(args["key"])
+            return f"Pressed {args['key']}."
+
+        return _w().call(press)
 
     if action == "browser_devtools":
         import time

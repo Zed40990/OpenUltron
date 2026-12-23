@@ -249,6 +249,9 @@ class RLMAgent(ToolUsingAgent):
             capability_policy=self._runtime_capability_policy,
             rate_limiter=self._runtime_rate_limiter,
             agent_id=self._runtime_agent_id,
+            # The model's code runs here, so ask like for the agent's other tools.
+            interactive=getattr(self._executor, "_interactive", False),
+            confirm_callback=getattr(self._executor, "_confirm_callback", None),
         )
 
         # Resolve context and inject into REPL

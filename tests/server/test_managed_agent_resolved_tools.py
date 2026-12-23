@@ -16,6 +16,14 @@ from ultron.engine._stubs import StreamChunk  # noqa: E402
 from ultron.tools._stubs import BaseTool, ToolSpec  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _user_says_yes(monkeypatch):
+    """The tools here are unknown to the server, so it asks before running them."""
+    from ultron.server.agent_confirm import _AskUser
+
+    monkeypatch.setattr(_AskUser, "__call__", lambda self, prompt: True)
+
+
 class _StatefulConfiguredTool(BaseTool):
     """A tool whose result identifies the exact instance that executed."""
 
